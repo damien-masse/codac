@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "codac2_generic_op.h"
 #include "codac2_abs.h"
 #include "codac2_acos.h"
 #include "codac2_arith_add.h"

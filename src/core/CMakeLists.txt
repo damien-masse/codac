@@ -144,6 +144,7 @@
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/codac2_Segment.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/codac2_Segment.h
     
+    ${CMAKE_CURRENT_SOURCE_DIR}/operators/codac2_generic_op.h
     ${CMAKE_CURRENT_SOURCE_DIR}/operators/codac2_abs.h
     ${CMAKE_CURRENT_SOURCE_DIR}/operators/codac2_acos.h
     ${CMAKE_CURRENT_SOURCE_DIR}/operators/codac2_arith_add.h
