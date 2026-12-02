@@ -16,7 +16,7 @@
 
 namespace codac2
 {
-  struct Atan2Op
+  struct Atan2Op : public GenericFwdOp<Atan2Op>
   {
     template<typename X1,typename X2>
     static std::string str(const X1& x1, const X2& x2)
@@ -31,8 +31,10 @@ namespace codac2
     }
 
     static Interval fwd(const Interval& x1, const Interval& x2);
-    static ScalarType fwd_natural(const ScalarType& x1, const ScalarType& x2);
-    static ScalarType fwd_centered(const ScalarType& x1, const ScalarType& x2);
+    static bool defined(const Interval& x1, const Interval& x2);
+    static IntervalMatrix fwd_Jacobian_with_args(
+                const std::tuple<IntervalMatrix,IntervalMatrix> &da,
+                const Interval& x1, const Interval& x2); /* overload */
     static void bwd(const Interval& y, Interval& x1, Interval& x2);
   };
 
@@ -52,34 +54,17 @@ namespace codac2
     return atan2(x1,x2);
   }
 
-  inline ScalarType Atan2Op::fwd_natural(const ScalarType& x1, const ScalarType& x2)
-  {
-    return {
-      fwd(x1.a, x2.a),
-      x1.def_domain && x2.def_domain
-      && !(x1.a.contains(0.) && x2.a.contains(0.)) // def domain of the derivative of atan2
-    };
+  inline bool Atan2Op::defined(const Interval& x1, const Interval& x2) {
+    return !(x1.contains(0.) && x2.lb()<=0.0); 
+	// def domain of the derivative of atan2, with the discontinuity
+        // at (x2<0) (problem with atan2 otherwise?)
   }
 
-  inline ScalarType Atan2Op::fwd_centered(const ScalarType& x1, const ScalarType& x2)
-  {
-    if(centered_form_not_available_for_args(x1,x2))
-      return fwd_natural(x1,x2);
-
-    assert(x1.da.rows() == 1);
-    assert(x1.da.rows() == x2.da.rows() && x1.da.cols() == x2.da.cols());
-
-    IntervalMatrix d(1,x1.da.cols());
-    for(Index i = 0 ; i < d.size() ; i++)
-      d(0,i) = (-x1.a*x2.da(0,i)/(sqr(x2.a)+sqr(x1.a)))+(x2.a*x1.da(0,i)/(sqr(x2.a)+sqr(x1.a)));
-
-    return {
-      fwd(x1.m, x2.m),
-      fwd(x1.a, x2.a),
-      d,
-      x1.def_domain && x2.def_domain
-      && !(x1.a.contains(0.) && x2.a.contains(0.)) // def domain of the derivative of atan2
-    };
+  inline IntervalMatrix Atan2Op::fwd_Jacobian_with_args(
+                const std::tuple<IntervalMatrix,IntervalMatrix> &da,
+                const Interval& x1, const Interval& x2) {
+      return (x2*std::get<0>(da) - x1*std::get<1>(da))/(sqr(x1)+sqr(x2));
+		
   }
 
   inline void Atan2Op::bwd(const Interval& y, Interval& x1, Interval& x2)

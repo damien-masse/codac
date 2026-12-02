@@ -15,7 +15,7 @@
 
 namespace codac2
 {
-  struct AcosOp
+  struct AcosOp : public GenericFwdOp<AcosOp>
   {
     template<typename X1>
     static std::string str(const X1& x1)
@@ -30,8 +30,8 @@ namespace codac2
     }
 
     static Interval fwd(const Interval& x1);
-    static ScalarType fwd_natural(const ScalarType& x1);
-    static ScalarType fwd_centered(const ScalarType& x1);
+    static bool defined(const Interval& x1);
+    static std::tuple<IntervalMatrix> fwd_Jacobian(const Interval& x1);
     static void bwd(const Interval& y, Interval& x1);
   };
 
@@ -51,33 +51,13 @@ namespace codac2
     return acos(x1);
   }
 
-  inline ScalarType AcosOp::fwd_natural(const ScalarType& x1)
-  {
-    return {
-      fwd(x1.a),
-      x1.a.is_subset({-1,1}) // def domain of acos
-      && !x1.a.contains(1.) // def domain of the derivative of acos
-      && x1.def_domain
-    };
+  inline bool AcosOp::defined(const Interval& x1) {
+    return x1.is_subset({-1,1}) // def domain of acos
+      && !x1.contains(1.); // def domain of the derivative of acos
   }
-
-  inline ScalarType AcosOp::fwd_centered(const ScalarType& x1)
-  {
-    if(centered_form_not_available_for_args(x1))
-      return fwd_natural(x1);
-    
-    IntervalMatrix d(1,x1.da.size());
-    for(Index i = 0 ; i < d.size() ; i++)
-      d(0,i) = -x1.da(0,i)/sqrt(1.-sqr(x1.a));
-
-    return {
-      fwd(x1.m),
-      fwd(x1.a),
-      d,
-      x1.a.is_subset({-1,1}) // def domain of acos
-      && !x1.a.contains(1.) // def domain of the derivative of acos
-      && x1.def_domain
-    };
+  inline std::tuple<IntervalMatrix> 
+        AcosOp::fwd_Jacobian(const Interval& x1) {
+     return { { { -1.0/sqrt(1.-sqr(x1)) } } };
   }
 
   inline void AcosOp::bwd(const Interval& y, Interval& x1)
