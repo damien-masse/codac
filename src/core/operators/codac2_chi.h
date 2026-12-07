@@ -18,7 +18,7 @@ namespace codac2
 {
   // chi([x1],[x2],[x3]) = [x2] if (x1^+)<=0, [x3] if (x1^-)>0, hull([x2],[x3]) else
 
-  struct ChiOp
+  struct ChiOp : GenericFwdOp<ChiOp>
   {
     template<typename X1,typename X2,typename X3>
     static std::string str(const X1& x1, const X2& x2, const X3& x3)
@@ -47,32 +47,24 @@ namespace codac2
     }
 
     template<typename T>
-    static inline T fwd_natural(const ScalarType& x1, const T& x2, const T& x3)
+    static inline bool defined_with_args(
+		 const std::tuple<bool,bool,bool> &df,
+		 const Interval& x1, const T& x2, const T& x3)
     {
-      return {
-        fwd(x1.a,x2.a,x3.a),
-        x1.def_domain
-          && ((x1.a.lb()>0.0)  ? x2.def_domain : true)
-          && ((x1.a.ub()<=0.0) ? x3.def_domain : true)
-      };
+      return (std::get<0>(df) &&
+		      ((x1.lb()>0.0) ? std::get<1>(df) : true)
+		   && ((x2.ub()<=0.0) ? std::get<2>(df) : true));
     }
 
     template<typename T>
-    static inline T fwd_centered(const ScalarType& x1, const T& x2, const T& x3)
+    static inline IntervalMatrix fwd_Jacobian_with_args(
+	 const std::tuple<const IntervalMatrix&,
+	 	const IntervalMatrix&,const IntervalMatrix&> &da,
+		 const Interval& x1, const T& x2, const T& x3)
     {
-      if(centered_form_not_available_for_args(x1,x2,x3))
-        return fwd_natural(x1,x2,x3);
-      
-      assert(x2.da.rows() == x3.da.rows());
- 
-      return {
-        fwd(x1.m,x2.m,x3.m),
-        fwd(x1.a,x2.a,x3.a),
-        (x1.a.lb()>0 ? x3.da : ((x1.a.ub()<=0) ? x2.da : (x2.da | x3.da))),
-        x1.def_domain
-          && ((x1.a.lb()>0.0)  ? x2.def_domain : true)
-          && ((x1.a.ub()<=0.0) ? x3.def_domain : true)
-      };
+      return (x1.lb()>0.0 ? std::get<1>(da) : 
+	      (x1.ub()<=0.0 ? std::get<2>(da) : 
+	         (std::get<1>(da)|std::get<2>(da))));
     }
 
     template<typename T>

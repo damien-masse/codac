@@ -33,7 +33,7 @@ namespace codac2
     static Interval fwd(const Interval& x1, const Interval& x2);
     static bool defined(const Interval& x1, const Interval& x2);
     static IntervalMatrix fwd_Jacobian_with_args(
-                const std::tuple<IntervalMatrix,IntervalMatrix> &da,
+          const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
                 const Interval& x1, const Interval& x2); /* overload */
     static void bwd(const Interval& y, Interval& x1, Interval& x2);
   };
@@ -61,7 +61,7 @@ namespace codac2
   }
 
   inline IntervalMatrix Atan2Op::fwd_Jacobian_with_args(
-                const std::tuple<IntervalMatrix,IntervalMatrix> &da,
+          const std::tuple<const IntervalMatrix&,const IntervalMatrix&> &da,
                 const Interval& x1, const Interval& x2) {
       return (x2*std::get<0>(da) - x1*std::get<1>(da))/(sqr(x1)+sqr(x2));
 		

@@ -15,7 +15,7 @@
 
 namespace codac2
 {
-  struct CeilOp
+  struct CeilOp : GenericFwdOp<CeilOp>
   {
     template<typename X1>
     static std::string str(const X1& x1)
@@ -30,8 +30,8 @@ namespace codac2
     }
 
     static Interval fwd(const Interval& x1);
-    static ScalarType fwd_natural(const ScalarType& x1);
-    static ScalarType fwd_centered(const ScalarType& x1);
+    static bool defined(const Interval& x1);
+    static std::tuple<IntervalMatrix> fwd_Jacobian(const Interval& x1);
     static void bwd(const Interval& y, Interval& x1);
   };
 
@@ -51,22 +51,15 @@ namespace codac2
     return ceil(x1);
   }
 
-  inline ScalarType CeilOp::fwd_natural(const ScalarType& x1)
+  inline bool CeilOp::defined([[maybe_unused]] const Interval& x1)
   {
-    return {
-      fwd(x1.a),
-      x1.def_domain
-    };
+    return true;
   }
 
-  inline ScalarType CeilOp::fwd_centered(const ScalarType& x1)
+  inline std::tuple<IntervalMatrix> 
+	  CeilOp::fwd_Jacobian([[maybe_unused]] const Interval& x1)
   {
-    return {
-      fwd(x1.m),
-      fwd(x1.a),
-      IntervalMatrix(0,0), // not supported yet for auto diff
-      x1.def_domain
-    };
+    return { IntervalMatrix(0,0) };
   }
 
   inline void CeilOp::bwd(const Interval& y, Interval& x1)

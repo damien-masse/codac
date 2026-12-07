@@ -42,7 +42,7 @@ namespace codac2
     static bool defined(const X& x1, const Interval& x2);
     template <typename X>
     static IntervalMatrix fwd_Jacobian_with_args(
-		const std::tuple<IntervalMatrix,IntervalMatrix> &da,
+	const std::tuple<const IntervalMatrix&,const IntervalMatrix&> &da,
 		const X& x1, const Interval& x2); /* overload */
     static void bwd(const Interval& y, Interval& x1, Interval& x2);
 
@@ -89,7 +89,7 @@ namespace codac2
    * (otherwise the peibos test does not work due to wrapping effect) */
   template <typename X>
   IntervalMatrix DivOp::fwd_Jacobian_with_args(
-		const std::tuple<IntervalMatrix,IntervalMatrix> &da,
+	const std::tuple<const IntervalMatrix&,const IntervalMatrix&> &da,
 		const X& x1, const Interval& x2) {
      /* d(x1/x2)/dy = (x2 dx1/dy - dx2/dy x1)/ sqr(x2) */
      IntervalMatrix r = (x2*std::get<0>(da));

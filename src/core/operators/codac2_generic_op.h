@@ -45,8 +45,8 @@ namespace codac2
           return fwd_natural(x1,x...);
 
        bool defined = 
-	   (x1.def_domain && ... && x.def_domain)
-          && Derived::defined(x1.a, x.a...);
+	   Derived::defined_with_args(std::tie(x1.def_domain,x.def_domain...),
+			   x1.a,x.a...);
        auto a = Derived::fwd(x1.a, x.a...);
        /* for mixed differentiation, we will have to iterate
           the computation of d by columns (or by blocks?), but for classical 
@@ -86,9 +86,26 @@ namespace codac2
       static inline IntervalMatrix fwd_Jacobian_with_args
 		(const TP &da, const XVal1& x1, const XVal&... x) {
          auto v = Derived::fwd_Jacobian(x1,x...);
+	 if (std::get<0>(v).size()==0) /* no Jacobian available */
+		return std::get<0>(v);
          IntervalMatrix r = std::get<0>(v)*std::get<0>(da);
          sum_product(r,v,da,std::make_index_sequence<std::tuple_size_v<TP>-1>{});
          return r;
+      }
+
+    /* same thing with defined and defined_with_args */
+      template <typename TP, std::size_t... Is>
+      static inline void and_tuple(bool &b,
+  			const TP &tp1,
+			std::index_sequence<Is...>) {
+          ((b = b && std::get<Is>(tp1)),...);
+      }
+      template <typename TP, typename XVal1, typename... XVal>
+      static inline bool defined_with_args
+		(const TP &df, const XVal1& x1, const XVal&... x) {
+	 bool b=true;
+	 and_tuple(b,df,std::make_index_sequence<std::tuple_size_v<TP>>{});
+         return b && Derived::defined(x1,x...);
       }
     
   };

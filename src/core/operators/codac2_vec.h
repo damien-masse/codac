@@ -11,6 +11,7 @@
 
 #include <vector>
 
+#include "codac2_generic_op.h"
 #include "codac2_Interval.h"
 #include "codac2_IntervalVector.h"
 #include "codac2_IntervalMatrix.h"
@@ -19,7 +20,7 @@
 
 namespace codac2
 {
-  struct VectorOp
+  struct VectorOp : public GenericFwdOp<VectorOp>
   {
     template<typename... X>
     static inline std::string str(const X&... x)
@@ -43,38 +44,23 @@ namespace codac2
     }
 
     template<typename... X>
-      requires (std::is_base_of_v<ScalarType,X> && ...)
-    static inline VectorType fwd_natural(const X&... x)
+      requires (std::is_base_of_v<Interval,X> && ...)
+    static inline bool defined([[maybe_unused]] const X&... x)
     {
-      bool def_domain = true;
-      ((def_domain &= x.def_domain), ...);
-
-      return {
-        fwd(x.a...),
-        def_domain
-      };
+      return true;
     }
-
-    template<typename... X>
-      requires (std::is_base_of_v<ScalarType,X> && ...)
-    static inline VectorType fwd_centered(const X&... x)
-    {
-      if(centered_form_not_available_for_args(x...))
-        return fwd_natural(x...);
-
-      IntervalMatrix d(sizeof...(X),std::get<0>(std::tie(x...)).da.cols());
-      Index i = 0;
-      ((d.row(i++) = x.da), ...);
-
-      bool def_domain = true;
-      ((def_domain &= x.def_domain), ...);
-
-      return {
-        fwd(x.m...),
-        fwd(x.a...),
-        d,
-        def_domain
-      };
+  
+    template<typename TP, typename... X>
+      requires (std::is_base_of_v<Interval,X> && ...)
+    static inline IntervalMatrix 
+	fwd_Jacobian_with_args(const TP& da, [[maybe_unused]] const X&... x) {
+        IntervalMatrix r(sizeof...(X),
+		std::get<0>(da).cols());
+        std::apply([&r](const auto&... das){ 
+	   Index i=0;
+           ((r.row(i++)=das.row(0)),...);
+        },da);
+        return r;
     }
 
     template<typename... X>

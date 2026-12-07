@@ -23,7 +23,7 @@
 
 namespace codac2
 {
-  struct MulOp
+  struct MulOp : GenericFwdOp<MulOp>
   {
     template<typename X1,typename X2>
     static std::string str(const X1& x1, const X2& x2)
@@ -50,43 +50,81 @@ namespace codac2
       }
     }
 
-    static Interval fwd(const Interval& x1, const Interval& x2);
-    static ScalarType fwd_natural(const ScalarType& x1, const ScalarType& x2);
-    static ScalarType fwd_centered(const ScalarType& x1, const ScalarType& x2);
+    /* note : defined is always true */
+    template <typename X1, typename X2>
+    static bool defined([[maybe_unused]] const X1& x1, 
+		[[maybe_unused]] const X2& x2) { return true; }
+
+    /* group Interval * Interval, 
+	     Interval * IntervalVector,
+             ( Interval * IntervalRow ),
+	     Interval * IntervalMatrix */
+    template <typename X>
+    static X fwd(const Interval& x1, const X& x2);
+    template <typename X>
+    static IntervalMatrix fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+	 const Interval& x1, const X& x2);
+
     static void bwd(const Interval& y, Interval& x1, Interval& x2);
-
-    static IntervalVector fwd(const Interval& x1, const IntervalVector& x2);
-    static VectorType fwd_natural(const ScalarType& x1, const VectorType& x2);
-    static VectorType fwd_centered(const ScalarType& x1, const VectorType& x2);
     static void bwd(const IntervalVector& y, Interval& x1, IntervalVector& x2);
-
-    static IntervalVector fwd(const IntervalVector& x1, const Interval& x2);
-    static VectorType fwd_natural(const VectorType& x1, const ScalarType& x2);
-    static VectorType fwd_centered(const VectorType& x1, const ScalarType& x2);
-    static void bwd(const IntervalVector& y, IntervalVector& x1, Interval& x2);
-
-    static Interval fwd(const IntervalRow& x1, const IntervalVector& x2);
-    //static ScalarType fwd(const RowType& x1, const VectorType& x2); // RowType not yet defined
-    static void bwd(const Interval& y, IntervalRow& x1, IntervalVector& x2);
-
-    static IntervalMatrix fwd(const Interval& x1, const IntervalMatrix& x2);
-    static MatrixType fwd_natural(const ScalarType& x1, const MatrixType& x2);
-    static MatrixType fwd_centered(const ScalarType& x1, const MatrixType& x2);
+    static void bwd(const IntervalRow& y, Interval& x1, IntervalRow& x2);
     static void bwd(const IntervalMatrix& y, Interval& x1, IntervalMatrix& x2);
 
+    /* IntervalVector * Interval */
+    static IntervalVector fwd(const IntervalVector& x1, const Interval& x2);
+    static IntervalMatrix fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalVector& x1, const Interval &x2);
+    static void bwd(const IntervalVector& y, IntervalVector& x1, Interval& x2);
+
+    /* RowType does not exist, but we can define the functions as if... */
+    /* IntervalRow * Interval */
+    static IntervalRow fwd(const IntervalRow& x1, const Interval& x2);
+    static IntervalMatrix fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalRow& x1, const Interval &x2);
+    static void bwd(const IntervalRow& y, IntervalRow& x1, Interval& x2);
+
+    /* IntervalMatrix * Interval */
+    static IntervalMatrix fwd(const IntervalMatrix& x1, const Interval& x2);
+    static IntervalMatrix fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalMatrix& x1, const Interval &x2);
+    static void bwd(const IntervalMatrix& y, IntervalMatrix& x1, Interval& x2);
+
+    /* IntervalRow * IntervalVector */
+    static Interval fwd(const IntervalRow& x1, const IntervalVector& x2);
+    static IntervalMatrix fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalRow& x1, const IntervalVector &x2);
+    static void bwd(const Interval& y, IntervalRow& x1, IntervalVector& x2);
+
+    /* IntervalMatrix * IntervalVector */
     static IntervalVector fwd(const IntervalMatrix& x1, const IntervalVector& x2);
-    static VectorType fwd_natural(const MatrixType& x1, const VectorType& x2);
-    static VectorType fwd_centered(const MatrixType& x1, const VectorType& x2);
+    static IntervalMatrix fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalMatrix& x1, const IntervalVector &x2);
     static void bwd(const IntervalVector& y, IntervalMatrix& x1, IntervalVector& x2);
 
+    /* IntervalRow * IntervalMatrix */
+    static IntervalRow fwd(const IntervalRow& x1, const IntervalMatrix& x2);
+    static IntervalMatrix fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalRow& x1, const IntervalMatrix &x2);
+    static void bwd(const IntervalRow& y, IntervalRow& x1, IntervalMatrix& x2);
+
+    /* IntervalMatrix * IntervalMatrix */
     static IntervalMatrix fwd(const IntervalMatrix& x1, const IntervalMatrix& x2);
-    static MatrixType fwd_natural(const MatrixType& x1, const MatrixType& x2);
-    static MatrixType fwd_centered(const MatrixType& x1, const MatrixType& x2);
+    static IntervalMatrix fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalMatrix& x1, const IntervalMatrix &x2);
     static void bwd(const IntervalMatrix& y, IntervalMatrix& x1, IntervalMatrix& x2);
   };
 
   // operator*
   // The following functions can be used to build analytic expressions.
+  // No version with RowExpr for now...
   
   inline ScalarExpr
   operator*(const ScalarExpr& x1, const ScalarExpr& x2)
@@ -126,37 +164,24 @@ namespace codac2
 
   // Inline functions
 
-  inline Interval MulOp::fwd(const Interval& x1, const Interval& x2)
+  /* Interval * X */
+  template <typename X>
+  inline X MulOp::fwd(const Interval& x1, const X& x2)
   {
     return x1 * x2;
   }
-
-  inline ScalarType MulOp::fwd_natural(const ScalarType& x1, const ScalarType& x2)
+  template <typename X>
+  inline IntervalMatrix MulOp::fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const Interval& x1, const X& x2)
   {
-    return {
-      fwd(x1.a, x2.a),
-      x1.def_domain && x2.def_domain
-    };
-  }
-
-  inline ScalarType MulOp::fwd_centered(const ScalarType& x1, const ScalarType& x2)
-  {
-    if(centered_form_not_available_for_args(x1,x2))
-      return fwd_natural(x1,x2);
-
-    assert(x1.da.rows() == 1);
-    assert(x1.da.rows() == x2.da.rows() && x1.da.cols() == x2.da.cols());
-
-    IntervalMatrix d(1,x1.da.cols());
-    for(Index i = 0 ; i < d.size() ; i++)
-      d(0,i) = x1.da(0,i)*x2.a + x1.a*x2.da(0,i);
-
-    return {
-      fwd(x1.m, x2.m),
-      fwd(x1.a, x2.a),
-      d,
-      x1.def_domain && x2.def_domain
-    };
+     if constexpr(std::is_same_v<X,Interval>) {
+         return x2 * std::get<0>(da) + x1 * std::get<1>(da);
+     } else {
+         return  
+    (x2.template reshaped<Eigen::ColMajor>(x2.size(),1))*std::get<0>(da) ,
+	+  x1*std::get<1>(da);
+     }
   }
 
   inline void MulOp::bwd(const Interval& y, Interval& x1, Interval& x2)
@@ -165,61 +190,47 @@ namespace codac2
     x2 = gaol::div_rel(y, x1, x2);
   }
 
-  inline IntervalVector MulOp::fwd(const Interval& x1, const IntervalVector& x2)
-  {
-    return x1 * x2;
-  }
-
-  inline VectorType MulOp::fwd_natural(const ScalarType& x1, const VectorType& x2)
-  {
-    return {
-      fwd(x1.a, x2.a),
-      x1.def_domain && x2.def_domain
-    };
-  }
-
-  inline VectorType MulOp::fwd_centered(const ScalarType& x1, const VectorType& x2)
-  {
-    if(centered_form_not_available_for_args(x1,x2))
-      return fwd_natural(x1,x2);
-
-    assert(x1.da.rows() == 1);
-    assert(x1.da.cols() == x2.da.cols());
-    assert(x2.a.size() == x2.da.rows());
-
-    IntervalMatrix d(x2.da.rows(),x2.da.cols());
-    for(Index i = 0 ; i < d.rows() ; i++)
-      for(Index j = 0 ; j < d.cols() ; j++)
-        d(i,j) = x1.da(0,j)*x2.a[i]+x1.a*x2.da(i,j);
-    
-    return {
-      fwd(x1.m, x2.m),
-      fwd(x1.a, x2.a),
-      d,
-      x1.def_domain && x2.def_domain
-    };
-  }
-
   inline void MulOp::bwd(const IntervalVector& y, Interval& x1, IntervalVector& x2)
   {
     assert(y.size() == x2.size());
-    for(Index i = 0 ; i < x2.size() ; i++)
+    for(Index i = 0 ; i < x2.size() ; i++) {
       MulOp::bwd(y[i], x1, x2[i]);
+      if (x1.is_empty()) { x2.set_empty(); return; }
+    }
   }
 
+  inline void MulOp::bwd(const IntervalRow& y, Interval& x1, IntervalRow& x2)
+  {
+    assert(y.size() == x2.size());
+    for(Index i = 0 ; i < x2.size() ; i++) {
+      MulOp::bwd(y[i], x1, x2[i]);
+      if (x1.is_empty()) { x2.set_empty(); return; }
+    }
+  }
+
+  inline void MulOp::bwd(const IntervalMatrix& y, Interval& x1, IntervalMatrix& x2)
+  {
+    assert(y.cols() == x2.cols());
+    assert(y.rows() == x2.rows());
+    for(Index j = 0 ; j < x2.cols() ; j++)
+      for(Index i = 0 ; i < x2.rows() ; i++) {
+        MulOp::bwd(y(i,j), x1, x2(i,j));
+        if (x1.is_empty()) { x2.set_empty(); return; }
+      }
+  }
+
+  /* IntervalVector * Interval */
   inline IntervalVector MulOp::fwd(const IntervalVector& x1, const Interval& x2)
   {
     return MulOp::fwd(x2,x1);
   }
 
-  inline VectorType MulOp::fwd_natural(const VectorType& x1, const ScalarType& x2)
-  {
-    return MulOp::fwd_natural(x2,x1);
-  }
-
-  inline VectorType MulOp::fwd_centered(const VectorType& x1, const ScalarType& x2)
-  {
-    return MulOp::fwd_centered(x2,x1);
+  inline IntervalMatrix MulOp::fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalVector& x1, const Interval& x2) {
+     return MulOp::fwd_Jacobian_with_args
+		( std::tie(std::get<1>(da), std::get<0>(da)),
+		  x2, x1);
   }
 
   inline void MulOp::bwd(const IntervalVector& y, IntervalVector& x1, Interval& x2)
@@ -227,6 +238,45 @@ namespace codac2
     MulOp::bwd(y, x2, x1);
   }
 
+  /* IntervalRow * Interval */
+  inline IntervalRow MulOp::fwd(const IntervalRow& x1, const Interval& x2)
+  {
+    return MulOp::fwd(x2,x1);
+  }
+
+  inline IntervalMatrix MulOp::fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalRow& x1, const Interval& x2) {
+     return MulOp::fwd_Jacobian_with_args
+		( std::tie(std::get<1>(da), std::get<0>(da)),
+		  x2, x1);
+  }
+
+  inline void MulOp::bwd(const IntervalRow& y, IntervalRow& x1, Interval& x2)
+  {
+    MulOp::bwd(y, x2, x1);
+  }
+
+  /* IntervalMatrix * Interval */
+  inline IntervalMatrix MulOp::fwd(const IntervalMatrix& x1, const Interval& x2)
+  {
+    return MulOp::fwd(x2,x1);
+  }
+
+  inline IntervalMatrix MulOp::fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalMatrix& x1, const Interval& x2) {
+     return MulOp::fwd_Jacobian_with_args
+		( std::tie(std::get<1>(da), std::get<0>(da)),
+		  x2, x1);
+  }
+
+  inline void MulOp::bwd(const IntervalMatrix& y, IntervalMatrix& x1, Interval& x2)
+  {
+    MulOp::bwd(y, x2, x1);
+  }
+
+  /* IntervalRow * IntervalVector */
   inline Interval MulOp::fwd(const IntervalRow& x1, const IntervalVector& x2)
   {
     assert(x1.size() == x2.size());
@@ -235,128 +285,86 @@ namespace codac2
       s += x1[i]*x2[i];
     return s;
   }
-
-  //ScalarType MulOp::fwd(const RowType& x1, const VectorType& x2)
-  //{
-  //  // RowType not yet defined
-  //}
-
-  inline IntervalMatrix MulOp::fwd(const Interval& x1, const IntervalMatrix& x2)
+  inline IntervalMatrix MulOp::fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalRow& x1, const IntervalVector& x2) 
   {
-    return x1 * x2;
+    assert(x1.size() == x2.size());
+    return x2.transpose()*std::get<0>(da)
+	  + x1*std::get<1>(da);
   }
+  /* bwd is in codac2_arith_mul.cpp */
 
-  inline MatrixType MulOp::fwd_natural(const ScalarType& x1, const MatrixType& x2)
-  {
-    return {
-      fwd(x1.a, x2.a),
-      x1.def_domain && x2.def_domain
-    };
-  }
-
-  inline MatrixType MulOp::fwd_centered(const ScalarType& x1, const MatrixType& x2)
-  {
-    if(centered_form_not_available_for_args(x1,x2))
-      return fwd_natural(x1,x2);
-
-    assert(x2.da.cols() == x1.da.cols());
-    IntervalMatrix d(x2.da.rows(),x2.da.cols());
-    for (Index j=0; j<d.cols(); j++) 
-      for (Index i=0; i<d.rows(); i++) {
-        d(i,j) = x1.da(0,j)*x2.a.reshaped<Eigen::ColMajor>()[i]+x1.a*x2.da(i,j);
-    }
-    
-    return {
-      fwd(x1.m, x2.m),
-      fwd(x1.a, x2.a),
-      d, 
-      x1.def_domain && x2.def_domain
-    };
-  }
-
-  inline void MulOp::bwd(const IntervalMatrix& y, Interval& x1, IntervalMatrix& x2)
-  {
-    assert(y.cols() == x2.cols());
-    assert(y.rows() == x2.rows());
-    for(Index j = 0 ; j < x2.cols() ; j++)
-      for(Index i = 0 ; i < x2.rows() ; i++)
-        MulOp::bwd(y(i,j), x1, x2(i,j));
-  }
-
+  /* IntervalMatrix * IntervalVector */ 
   inline IntervalVector MulOp::fwd(const IntervalMatrix& x1, const IntervalVector& x2)
   {
     assert(x1.cols() == x2.size());
     return x1 * x2;
   }
 
-  inline VectorType MulOp::fwd_natural(const MatrixType& x1, const VectorType& x2)
+  inline IntervalMatrix MulOp::fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalMatrix& x1, const IntervalVector& x2) 
   {
-    return {
-      fwd(x1.a, x2.a),
-      x1.def_domain && x2.def_domain
-    };
+    IntervalMatrix r = x1*std::get<1>(da);
+    for (Index j=0; j<x1.cols(); j++) 
+        r += x2[j]*std::get<0>(da).middleRows(j*x1.rows(),x1.rows());
+    return r;
+  }
+  /* bwd is in codac2_arith_mul.cpp */
+
+
+  /* IntervalRow * IntervalMatrix */ 
+  inline IntervalRow MulOp::fwd(const IntervalRow& x1, const IntervalMatrix& x2)
+  {
+    assert(x1.size() == x2.rows());
+    return x1 * x2;
   }
 
-  inline VectorType MulOp::fwd_centered(const MatrixType& x1, const VectorType& x2)
+  inline IntervalMatrix MulOp::fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalRow& x1, const IntervalMatrix& x2) 
   {
-    if(centered_form_not_available_for_args(x1,x2))
-      return fwd_natural(x1,x2);
-    
-    assert(x2.da.cols() == x1.da.cols());
-    IntervalMatrix d = IntervalMatrix::zero(x1.a.rows(),x1.da.cols());
-    for (Index j=0; j<d.cols(); j++) 
-      for (Index i=0; i<d.rows(); i++) {
-        for (Index k=0; k<x2.a.size(); k++) {
-          d(i,j) += x1.da(i+k*x1.a.rows(),j)*x2.a[k]+x1.a(i,k)*x2.da(k,j);
-        }
+    IntervalMatrix r = x2.transpose()*std::get<0>(da);
+    for (Index j=0; j<x2.cols(); j++) {
+       r.row(j) += x1*std::get<1>(da).middleRows(j*x1.cols(),x1.cols());
     }
-    
-    return {
-      fwd(x1.m, x2.m),
-      fwd(x1.a, x2.a),
-      d, 
-      x1.def_domain && x2.def_domain
-    };
+    return r;
+  }
+  inline void MulOp::bwd(const IntervalRow& y, IntervalRow& x1, IntervalMatrix& x2)
+  {
+    assert(x1.size() == x2.rows());
+    assert(y.size() == x2.cols());
+
+    IntervalVector tx1 = x1.transpose();
+    IntervalMatrix tx2 = x2.transpose();
+    MulOp::bwd(y.transpose(), tx2, tx1);
+    x1 &= tx1.transpose();
+    x2 &= tx2.transpose();
   }
 
+  /* IntervalMatrix * IntervalMatrix */
   inline IntervalMatrix MulOp::fwd(const IntervalMatrix& x1, const IntervalMatrix& x2)
   {
     assert(x1.cols() == x2.rows());
     return x1 * x2;
   }
 
-  inline MatrixType MulOp::fwd_natural(const MatrixType& x1, const MatrixType& x2)
+  inline IntervalMatrix MulOp::fwd_Jacobian_with_args
+	(const std::tuple<const IntervalMatrix&, const IntervalMatrix&> &da,
+         const IntervalMatrix& x1, const IntervalMatrix& x2) 
   {
-    return {
-      fwd(x1.a, x2.a),
-      x1.def_domain && x2.def_domain
-    };
-  }
-
-  inline MatrixType MulOp::fwd_centered(const MatrixType& x1, const MatrixType& x2)
-  {
-    if(centered_form_not_available_for_args(x1,x2))
-      return fwd_natural(x1,x2);
-    
-    assert(x2.da.cols() == x1.da.cols());
-    IntervalMatrix d = IntervalMatrix::zero(x1.a.rows()*x2.a.cols(),x1.da.cols());
-    for (Index j=0; j<d.cols(); j++) 
-      for (Index i=0; i<d.rows(); i++)
-      {
-        Index row_i = i%x1.a.rows();
-        Index col_i = i/x1.a.rows();
-        for (Index k=0; k<x2.a.rows(); k++) {
-          d(i,j) += x1.da(row_i+k*x1.a.rows(),j)*x2.a(k,col_i)
-                    +x1.a(row_i,k)*x2.da(k+col_i*x2.a.rows(),j);
-        }
+    assert(x1.cols() == x2.rows());
+    Index nsize = x1.rows()*x2.cols();
+    IntervalMatrix r(nsize,std::get<0>(da).cols());
+    for (Index j=0; j<x2.cols(); j++) {
+       r.middleRows(j*x1.rows(),x1.rows()) = 
+	       x1*std::get<1>(da).middleRows(j*x2.rows(),x2.rows());
+       for (Index k=0; k<x1.cols(); k++)
+          r.middleRows(j*x1.rows(),x1.rows())
+                += x2(k,j)*std::get<0>(da).middleRows(k*x1.rows(),x1.rows());
     }
-    
-    return {
-      fwd(x1.m, x2.m),
-      fwd(x1.a, x2.a),
-      d,
-      x1.def_domain && x2.def_domain
-    };
+    return r;
   }
 
   inline void MulOp::bwd(const IntervalMatrix& y, IntervalMatrix& x1, IntervalMatrix& x2)
