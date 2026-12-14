@@ -16,11 +16,12 @@
 #include "codac2_AnalyticExprWrapper.h"
 #include "codac2_arith_sub.h"
 #include "codac2_arith_mul.h"
+#include "codac2_cross_prod.h"
 #include "codac2_inversion.h"
 
 namespace codac2
 {
-  struct DetOp
+  struct DetOp : public GenericFwdOp<DetOp>
   {
     template<typename X1>
     static std::string str(const X1& x1)
@@ -48,8 +49,8 @@ namespace codac2
     }
 
     static Interval fwd(const IntervalMatrix& x);
-    static ScalarType fwd_natural(const MatrixType& x);
-    static ScalarType fwd_centered(const MatrixType& x);
+    static bool defined(const IntervalMatrix& x);
+    static std::tuple<IntervalMatrix> fwd_Jacobian(const IntervalMatrix& x);
     static void bwd(const Interval& y, IntervalMatrix& x);
 
     // For two vectors (merged into a 2×2 matrix)
@@ -60,8 +61,9 @@ namespace codac2
     }
 
     static Interval fwd(const IntervalVector& x1, const IntervalVector& x2);
-    static ScalarType fwd_natural(const VectorType& x1, const VectorType& x2);
-    static ScalarType fwd_centered(const VectorType& x1, const VectorType& x2);
+    static bool defined(const IntervalVector& x1, const IntervalVector& x2);
+    static std::tuple<IntervalMatrix,IntervalMatrix> fwd_Jacobian(
+		const IntervalVector& x1, const IntervalVector& x2);
     static void bwd(const Interval& y, IntervalVector& x1, IntervalVector& x2);
 
     // For three vectors (merged into a 3×3 matrix)
@@ -72,8 +74,11 @@ namespace codac2
     }
     
     static Interval fwd(const IntervalVector& x1, const IntervalVector& x2, const IntervalVector& x3);
-    static ScalarType fwd_natural(const VectorType& x1, const VectorType& x2, const VectorType& x3);
-    static ScalarType fwd_centered(const VectorType& x1, const VectorType& x2, const VectorType& x3);
+    static bool defined(const IntervalVector& x1, const IntervalVector& x2,
+		const IntervalVector& x3);
+    static std::tuple<IntervalMatrix,IntervalMatrix,IntervalMatrix>
+	 fwd_Jacobian(const IntervalVector& x1,
+		 const IntervalVector& x2, const IntervalVector& x3);
     static void bwd(const Interval& y, IntervalVector& x1, IntervalVector& x2, IntervalVector& x3);
   };
 
@@ -109,62 +114,31 @@ namespace codac2
       return x(0,0);
 
     else if(x.rows() == 2) // 2×2 matrix
-      return x(0,0)*x(1,1)-x(0,1)*x(1,0);
+      return DetOp::fwd(x.col(0),x.col(1)); 
 
-    else {
+    else if(x.rows() == 3) // 3x3 matrix
+      return DetOp::fwd(x.col(0),x.col(1),x.col(2)); 
+
+    else  {
       auto ret = cofactor_matrix_enclosure(x);
       return ret.second;
     }
   }
 
-  inline ScalarType DetOp::fwd_natural(const MatrixType& x)
+  inline bool DetOp::defined([[maybe_unused]] const IntervalMatrix& x)
   {
-    return {
-      fwd(x.a),
-      x.def_domain
-    };
+     return true;
   }
 
-  inline ScalarType DetOp::fwd_centered(const MatrixType& x)
-  {
-    if(centered_form_not_available_for_args(x)) 
-      return fwd_natural(x);
-
-    if(x.a.rows()==1) {
-      return {
-        fwd(x.m),
-        fwd(x.a),
-        x.da, // keep matrix type for diff 
-        x.def_domain
-      };
-    }
-    
-    IntervalMatrix d(1, x.da.cols());
-    if (x.a.rows()==2) { /* otherwise, will fail afterwards */
-         for (Index i=0; i < d.cols() ; i++) {
-            d(0,i) = x.da(0,i)*x.a(1,1) + x.da(3,i)*x.a(0,0)
-  		 - x.da(1,i)*x.a(0,1) - x.da(2,i)*x.a(1,0);
-		/* note:  ColMajor is assumed here */
-         }      
-         return {
-           fwd(x.m),
-           fwd(x.a),
-           d, 
-           x.def_domain
-         };
-    } else {
-       auto ret1 = cofactor_matrix_enclosure(x.a);
-       for (Index i=0; i < d.cols() ; i++) 
-         d(0,i)  = ret1.first.reshaped<Eigen::ColMajor>().dot(x.da.col(i));
-       return {
-         fwd(x.m),
-         ret1.second,
-         d, 
-         x.def_domain
-       };
-    }
-    
+  inline std::tuple<IntervalMatrix> DetOp::fwd_Jacobian(const IntervalMatrix& x){
+     if (x.rows()==1) return { { { 1 } } };
+     if (x.rows()==2) {
+         return { { { x(1,1), -x(0,1), -x(1,0), x(0,0) } } };
+     }
+     auto ret1 = cofactor_matrix_enclosure(x);
+     return { ret1.first.reshaped<Eigen::ColMajor>(1,x.size()) };
   }
+
 
   inline void DetOp::bwd(const Interval& y, IntervalMatrix& x)
   {
@@ -176,10 +150,26 @@ namespace codac2
 
     else if(x.rows() == 2) // 2×2 matrix
     {
-      Interval z1 = x(0,0)*x(1,1), z2 = x(1,0)*x(0,1);
-      SubOp::bwd(y, z1, z2);
-      MulOp::bwd(z1, x(0,0), x(1,1));
-      MulOp::bwd(z2, x(1,0), x(0,1));
+        IntervalVector x1=x.col(0);
+        IntervalVector x2=x.col(1);
+        DetOp::bwd(y,x1,x2);
+        IntervalMatrix m(2,2);
+        m.col(0)=x1; 
+        m.col(1)=x2;
+        x &= m;
+    }
+
+    else if(x.rows() == 3) // 3×3 matrix
+    {
+        IntervalVector x1=x.col(0);
+        IntervalVector x2=x.col(1);
+        IntervalVector x3=x.col(2);
+        DetOp::bwd(y,x1,x2,x3);
+        IntervalMatrix m(3,3);
+        m.col(0)=x1; 
+        m.col(1)=x2;
+        m.col(2)=x3;
+        x &= m;
     }
 
     else /* we only check that the determinant intersects y */
@@ -193,113 +183,55 @@ namespace codac2
   inline Interval DetOp::fwd(const IntervalVector& x1, const IntervalVector& x2)
   {
     assert_release(x1.size() == 2 && x2.size() == 2 && "determinant only computable for pairs of 2d vectors");
-    IntervalMatrix m(2,2);
-    m.col(0) = x1; m.col(1) = x2;
-    return DetOp::fwd(m);
+    return x1[0]*x2[1]-x1[1]*x2[0];
   }
 
-  inline ScalarType DetOp::fwd_natural(const VectorType& x1, const VectorType& x2)
+  inline bool DetOp::defined([[maybe_unused]] const IntervalVector& x1, [[maybe_unused]] const IntervalVector& x2)
   {
-    IntervalMatrix a(2,2);
-    a.col(0) = x1.a; a.col(1) = x2.a;
-
-    return {
-      fwd(a),
-      x1.def_domain && x2.def_domain
-    };
+     return true;
   }
 
-  inline ScalarType DetOp::fwd_centered(const VectorType& x1, const VectorType& x2)
-  {
-    if(centered_form_not_available_for_args(x1,x2))
-      return fwd_natural(x1,x2);
-
-    IntervalMatrix m(2,2);
-    m.col(0) = x1.m; m.col(1) = x2.m;
-    IntervalMatrix a(2,2);
-    a.col(0) = x1.a; a.col(1) = x2.a;
-
-    assert(x1.da.cols() == x2.da.cols());
-    IntervalMatrix d(1, x1.da.cols());
-    for (Index i=0; i < d.cols() ; i++) {
-          d(0,i) = x1.da(0,i)*x2.a[1] + x1.a[0]*x2.da(1,i)
-		 - x1.da(1,i)*x2.a[0] - x1.a[1]*x2.da(0,i);
-    }
- 
-    return {
-      fwd(m),
-      fwd(a),
-      d, 
-      x1.def_domain && x2.def_domain
-    };
+  inline std::tuple<IntervalMatrix,IntervalMatrix> DetOp::fwd_Jacobian(const IntervalVector& x1, const IntervalVector& x2){
+     return { { { x2[1], -x2[0] } }, { { -x1[1], x1[0] } } };
   }
 
   inline void DetOp::bwd(const Interval& y, IntervalVector& x1, IntervalVector& x2)
   {
     assert_release(x1.size() == 2 && x2.size() == 2 && "determinant only computable for pairs of 2d vectors");
-    IntervalMatrix m(2,2);
-    m.col(0) = x1; m.col(1) = x2;
-    DetOp::bwd(y,m);
-    x1 &= m.col(0);
-    x2 &= m.col(1);
+    Interval z1 = x1[0]*x2[1], z2 = x2[0]*x1[1];
+    SubOp::bwd(y, z1, z2);
+    MulOp::bwd(z1, x1[0], x2[1]);
+    MulOp::bwd(z2, x2[0], x1[1]);
   }
 
   inline Interval DetOp::fwd(const IntervalVector& x1, const IntervalVector& x2, const IntervalVector& x3)
   {
     assert_release(x1.size() == 3 && x2.size() == 3 && x3.size() == 3 && "determinant only computable for triplet of 3d vectors");
-    IntervalMatrix m(3,3);
-    m.col(0) = x1; m.col(1) = x2; m.col(2) = x3;
-    return DetOp::fwd(m);
+    return x1.dot(CrossProdOp::fwd(x2,x3));
   }
 
-  inline ScalarType DetOp::fwd_natural(const VectorType& x1, const VectorType& x2, const VectorType& x3)
+  inline bool DetOp::defined([[maybe_unused]] const IntervalVector& x1, [[maybe_unused]] const IntervalVector& x2, [[maybe_unused]] const IntervalVector& x3)
   {
-    IntervalMatrix a(3,3);
-    a.col(0) = x1.a; a.col(1) = x2.a; a.col(2) = x3.a;
-
-    return {
-      fwd(a),
-      x1.def_domain && x2.def_domain && x3.def_domain
-    };
+     return true;
   }
 
-  inline ScalarType DetOp::fwd_centered(const VectorType& x1, const VectorType& x2, const VectorType& x3)
-  {
-    if(centered_form_not_available_for_args(x1,x2,x3))
-      return fwd_natural(x1,x2,x3);
-
-    IntervalMatrix m(3,3);
-    m.col(0) = x1.m; m.col(1) = x2.m; m.col(2) = x3.m;
-    IntervalMatrix a(3,3);
-    a.col(0) = x1.a; a.col(1) = x2.a; a.col(2) = x3.a;
-
-    assert(x1.da.cols() == x2.da.cols());
-    assert(x1.da.cols() == x3.da.cols());
-    IntervalMatrix d(1, x1.da.cols());
-    auto ret1 = cofactor_matrix_enclosure(a);
-    for (Index i=0; i < d.cols() ; i++) {
-       d(0,i)  = ret1.first.col(0).dot(x1.da.col(i));
-       d(0,i)  += ret1.first.col(1).dot(x2.da.col(i));
-       d(0,i)  += ret1.first.col(2).dot(x3.da.col(i));
-    }
+  inline std::tuple<IntervalMatrix,IntervalMatrix,IntervalMatrix> 
+	DetOp::fwd_Jacobian(const IntervalVector& x1, 
+		const IntervalVector& x2, const IntervalVector& x3){
     return {
-      fwd(m),
-      ret1.second,
-      d, 
-      x1.def_domain && x2.def_domain && x3.def_domain
-    };
+             CrossProdOp::fwd(x2,x3).transpose(),
+             CrossProdOp::fwd(x3,x1).transpose(),
+             CrossProdOp::fwd(x1,x2).transpose()
+           };
   }
+
 
   inline void DetOp::bwd(const Interval& y, IntervalVector& x1, IntervalVector& x2, IntervalVector& x3)
   {
     assert_release(x1.size() == 3 && x2.size() == 3 && x3.size() == 3 && "determinant only computable for triplet of 3d vectors");
     
-    IntervalMatrix m(3,3);
-    m.col(0) = x1; m.col(1) = x2; m.col(2) = x3;
-
-    DetOp::bwd(y,m);
-    x1 &= m.col(0);
-    x2 &= m.col(1);
-    x3 &= m.col(2);
+    IntervalRow z = CrossProdOp::fwd(x1,x2).transpose();
+    MulOp::bwd(y,z,x3);
+    CrossProdOp::bwd(z.transpose(), x1, x2);
   }
 }

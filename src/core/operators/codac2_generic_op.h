@@ -26,17 +26,18 @@ namespace codac2
 
     /* define fwd */
     /* define jacobian_shape */
-    /* define fwd_Jacobian */
-    /* define fwd_defined */
-
+    /* define fwd_Jacobian or fwd_Jacobian_with_args */
+    /* define fwd_defined or fwd_defined_with_args */
 
     template <typename X1, typename... X>
     static inline auto fwd_natural(const X1& x1, const X&... x) {
        auto a = Derived::fwd(x1.a, x.a...);
+       bool defined = 
+           Derived::defined_with_args(std::tie(x1.def_domain,x.def_domain...),
+                           x1.a,x.a...);
        return AnalyticType<typename Scalar<decltype(a)>::Type,decltype(a)>(
           a,
-          (x1.def_domain && ... && x.def_domain) 
-	  && Derived::defined(x1.a, x.a...)
+	  defined
        );
     }
     template <typename X1, typename... X>
@@ -82,6 +83,7 @@ namespace codac2
 			std::index_sequence<Is...>) {
           ((M+=std::get<Is+1>(tp1)*std::get<Is+1>(tp2)),...);
       }
+
       template <typename TP, typename XVal1, typename... XVal>
       static inline IntervalMatrix fwd_Jacobian_with_args
 		(const TP &da, const XVal1& x1, const XVal&... x) {
@@ -100,6 +102,7 @@ namespace codac2
 			std::index_sequence<Is...>) {
           ((b = b && std::get<Is>(tp1)),...);
       }
+
       template <typename TP, typename XVal1, typename... XVal>
       static inline bool defined_with_args
 		(const TP &df, const XVal1& x1, const XVal&... x) {

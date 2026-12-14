@@ -15,7 +15,7 @@
 
 namespace codac2
 {
-  struct SinhOp
+  struct SinhOp : public GenericFwdOp<SinhOp>
   {
     template<typename X1>
     static std::string str(const X1& x1)
@@ -30,8 +30,8 @@ namespace codac2
     }  
 
     static Interval fwd(const Interval& x1);
-    static ScalarType fwd_natural(const ScalarType& x1);
-    static ScalarType fwd_centered(const ScalarType& x1);
+    static bool defined(const Interval& x1);
+    static std::tuple<IntervalMatrix> fwd_Jacobian(const Interval& x1);
     static void bwd(const Interval& y, Interval& x1);
   };
 
@@ -51,29 +51,14 @@ namespace codac2
     return sinh(x1);
   }
 
-  inline ScalarType SinhOp::fwd_natural(const ScalarType& x1)
+  inline bool SinhOp::defined([[maybe_unused]] const Interval& x1)
   {
-    return {
-      fwd(x1.a),
-      x1.def_domain
-    };
+    return true;
   }
 
-  inline ScalarType SinhOp::fwd_centered(const ScalarType& x1)
+  inline std::tuple<IntervalMatrix> SinhOp::fwd_Jacobian(const Interval& x1)
   {
-    if(centered_form_not_available_for_args(x1))
-      return fwd_natural(x1);
-
-    IntervalMatrix d(1,x1.da.size());
-    for(Index i = 0 ; i < d.size() ; i++)
-      d(0,i) = cosh(x1.a)*x1.da(0,i);
-
-    return {
-      fwd(x1.m),
-      fwd(x1.a),
-      d,
-      x1.def_domain
-    };
+    return { { { cosh(x1) } } };
   }
 
   inline void SinhOp::bwd(const Interval& y, Interval& x1)

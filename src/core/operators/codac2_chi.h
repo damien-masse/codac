@@ -37,8 +37,17 @@ namespace codac2
     template<typename T>
     static inline T fwd(const Interval& x1, const T& x2, const T& x3)
     {
-      // Copy of chi from codac2_Interval_operations_impl.h
-      if(x1.ub() <= 0)
+      if constexpr(std::is_same_v<T,Interval>)
+        return chi(x1,x2,x3);
+
+      else if(x1.is_empty())
+      {
+        auto y = x2;
+        y.set_empty();
+        return y;
+      }
+
+      else if(x1.ub() <= 0)
         return x2;
       else if(x1.lb() > 0)
         return x3;
@@ -48,19 +57,22 @@ namespace codac2
 
     template<typename T>
     static inline bool defined_with_args(
-		 const std::tuple<bool,bool,bool> &df,
-		 const Interval& x1, const T& x2, const T& x3)
+		 const std::tuple<const bool&,const bool&,const bool&> &df,
+		 const Interval& x1, 
+		[[maybe_unused]] const T& x2, [[maybe_unused]] const T& x3)
     {
-      return (std::get<0>(df) &&
-		      ((x1.lb()>0.0) ? std::get<1>(df) : true)
-		   && ((x2.ub()<=0.0) ? std::get<2>(df) : true));
+      return (std::get<0>(df)
+            && ((x1.ub() <= 0. && std::get<1>(df))
+            || (x1.lb() > 0. && std::get<2>(df))));
+      // A change of branch may introduce a discontinuity.
     }
 
     template<typename T>
     static inline IntervalMatrix fwd_Jacobian_with_args(
 	 const std::tuple<const IntervalMatrix&,
 	 	const IntervalMatrix&,const IntervalMatrix&> &da,
-		 const Interval& x1, const T& x2, const T& x3)
+		 const Interval& x1, 
+	[[maybe_unused]] const T& x2, [[maybe_unused]] const T& x3)
     {
       return (x1.lb()>0.0 ? std::get<1>(da) : 
 	      (x1.ub()<=0.0 ? std::get<2>(da) : 

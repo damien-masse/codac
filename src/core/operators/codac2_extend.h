@@ -18,6 +18,7 @@ namespace codac2
 {
   // extend(f(x),g(x)) = f(x) if x \in D_f, otherwise g(x)
 
+  // note : for now, ExtendOp cannot be a GenericFwdOp
   struct ExtendOp
   {
     template<typename X1,typename X2>

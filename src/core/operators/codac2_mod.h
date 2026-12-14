@@ -13,6 +13,8 @@
 #include "codac2_AnalyticType.h"
 #include "codac2_AnalyticExprWrapper.h"
 #include "codac2_arith_sub.h"
+#include "codac2_generic_op.h"
+#include "codac2_floor.h"
 
 namespace codac2
 {
@@ -23,7 +25,7 @@ namespace codac2
     return r;
   }
 
-  struct ModOp
+  struct ModOp : public GenericFwdOp<ModOp>
   {
     template<typename X1,typename P>
     static std::string str(const X1& x1, const P& p)
@@ -38,8 +40,9 @@ namespace codac2
     }
 
     static Interval fwd(const Interval& x1, const Interval& p);
-    static ScalarType fwd_natural(const ScalarType& x1, const ScalarType& p);
-    static ScalarType fwd_centered(const ScalarType& x1, const ScalarType& p);
+    static bool defined(const Interval& x1, const Interval& p);
+    static std::tuple<IntervalMatrix,IntervalMatrix> fwd_Jacobian(
+	const Interval& x1, const Interval& p);
     static void bwd(const Interval& y, Interval& x1, Interval& p);
 
     static void fwd_bwd(Interval& y, Interval& x1, double p);
@@ -96,25 +99,22 @@ namespace codac2
     return { 0.0, yub };
   }
 
-  inline ScalarType ModOp::fwd_natural(const ScalarType& x1, const ScalarType& p)
-  {
-    return {
-      fwd(x1.a, p.a),
-      x1.def_domain && p.def_domain
-    };
+  inline bool ModOp::defined([[maybe_unused]] const Interval& x1, 
+		const Interval& p) {
+    return (p.lb()>0.0);
   }
 
-  inline ScalarType ModOp::fwd_centered(const ScalarType& x1, const ScalarType& p)
+  inline std::tuple<IntervalMatrix,IntervalMatrix> 
+	   ModOp::fwd_Jacobian(const Interval& x1, const Interval& p) 
   {
-    if(centered_form_not_available_for_args(x1,p))
-      return fwd_natural(x1,p);
-
-    return {
-      fwd(x1.m,p.m),
-      fwd(x1.a,p.a),
-      IntervalMatrix(0,0), // not supported yet for auto diff
-      x1.def_domain && p.def_domain
-    };
+    Interval pp = p & Interval(next_float(0),oo);
+    if(pp.is_empty())
+       return { IntervalMatrix(0,0), IntervalMatrix(0,0) };
+    Interval k = FloorOp::fwd(x1/pp);
+    if (k.is_integer()) {
+       return { { { 1.0 } }, { { -k } } };
+    }
+    return { IntervalMatrix(0,0), IntervalMatrix(0,0) };
   }
 
   inline void ModOp::bwd(const Interval& y, Interval& x1, Interval& p)

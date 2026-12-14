@@ -12,10 +12,11 @@
 #include "codac2_Interval.h"
 #include "codac2_AnalyticType.h"
 #include "codac2_AnalyticExprWrapper.h"
+#include "codac2_generic_op.h"
 
 namespace codac2
 {
-  struct SqrtOp
+  struct SqrtOp : public GenericFwdOp<SqrtOp>
   {
     template<typename X1>
     static std::string str(const X1& x1)
@@ -30,8 +31,8 @@ namespace codac2
     }
 
     static Interval fwd(const Interval& x1);
-    static ScalarType fwd_natural(const ScalarType& x1);
-    static ScalarType fwd_centered(const ScalarType& x1);
+    static bool defined(const Interval& x1);
+    static std::tuple<IntervalMatrix> fwd_Jacobian(const Interval& x1);
     static void bwd(const Interval& y, Interval& x1);
   };
 
@@ -51,33 +52,15 @@ namespace codac2
     return sqrt(x1);
   }
 
-  inline ScalarType SqrtOp::fwd_natural(const ScalarType& x1)
+  inline bool SqrtOp::defined(const Interval& x1)
   {
-    return {
-      fwd(x1.a),
-      x1.a.is_subset({0,oo}) // def domain of sqrt
-      && !x1.a.contains(0.) // def domain of the derivative of sqrt
-      && x1.def_domain
-    };
+      return x1.is_subset({0,oo}) // def domain of sqrt
+             && !x1.contains(0.);// def domain of the derivative of sqrt
   }
 
-  inline ScalarType SqrtOp::fwd_centered(const ScalarType& x1)
+  inline std::tuple<IntervalMatrix> SqrtOp::fwd_Jacobian(const Interval& x1)
   {
-    if(centered_form_not_available_for_args(x1))
-      return fwd_natural(x1);
-
-    IntervalMatrix d(1,x1.da.size());
-    for(Index i = 0 ; i < d.size() ; i++)
-      d(0,i) = x1.da(0,i)/(2.*sqrt(x1.a));
-
-    return {
-      fwd(x1.m),
-      fwd(x1.a),
-      d,
-      x1.a.is_subset({0,oo}) // def domain of sqrt
-      && !x1.a.contains(0.) // def domain of the derivative of sqrt
-      && x1.def_domain
-    };
+      return { { { 0.5/sqrt(x1) } } };
   }
 
   inline void SqrtOp::bwd(const Interval& y, Interval& x1)

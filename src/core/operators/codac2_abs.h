@@ -60,6 +60,6 @@ namespace codac2
 
   inline void AbsOp::bwd(const Interval& y, Interval& x1)
   {
-    x1 = gaol::invabs_rel(y, x1);
+    x1 = gaol::invabs_rel(y & Interval(0,oo), x1);
   }
 }

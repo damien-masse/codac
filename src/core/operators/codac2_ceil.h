@@ -59,6 +59,7 @@ namespace codac2
   inline std::tuple<IntervalMatrix> 
 	  CeilOp::fwd_Jacobian([[maybe_unused]] const Interval& x1)
   {
+    if (CeilOp::fwd(x1).is_degenerated()) return { { { 0.0 } } };
     return { IntervalMatrix(0,0) };
   }
 

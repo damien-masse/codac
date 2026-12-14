@@ -15,7 +15,7 @@
 
 namespace codac2
 {
-  struct CrossProdOp
+  struct CrossProdOp : public GenericFwdOp<CrossProdOp>
   {
     template<typename X1,typename X2>
     static std::string str(const X1& x1, const X2& x2)
@@ -30,8 +30,9 @@ namespace codac2
     }
 
     static IntervalVector fwd(const IntervalVector& x1, const IntervalVector& x2);
-    static VectorType fwd_natural(const VectorType& x1, const VectorType& x2);
-    static VectorType fwd_centered(const VectorType& x1, const VectorType& x2);
+    static bool defined(const IntervalVector& x1, const IntervalVector& x2);
+    static std::tuple<IntervalMatrix,IntervalMatrix> 
+	fwd_Jacobian(const IntervalVector& x1, const IntervalVector& x2);
     static void bwd(const IntervalVector& y, IntervalVector& x1, IntervalVector& x2);
   };
 
@@ -56,41 +57,36 @@ namespace codac2
     };
   }
 
-  inline VectorType CrossProdOp::fwd_natural(const VectorType& x1, const VectorType& x2)
+  inline bool CrossProdOp::defined([[maybe_unused]] const IntervalVector& x1, [[maybe_unused]] const IntervalVector& x2)
   {
-    return {
-      fwd(x1.a,x2.a),
-      x1.def_domain && x2.def_domain
-    };
+    return true;
   }
 
-  inline VectorType CrossProdOp::fwd_centered(const VectorType& x1, const VectorType& x2)
+  inline std::tuple<IntervalMatrix,IntervalMatrix> CrossProdOp::fwd_Jacobian
+		(const IntervalVector& x1, const IntervalVector& x2)
   {
-    if(centered_form_not_available_for_args(x1,x2))
-      return fwd_natural(x1,x2);
-
-    assert(x1.da.cols() == x2.da.cols());
-    IntervalMatrix d(3,x1.da.cols());
-    for (Index i=0;i<x1.da.cols();i++) {
-        d(0,i) = x1.da(1,i)*x2.a[2] + x1.a[1]*x2.da(2,i) 
-               - x1.da(2,i)*x2.a[1] - x1.a[2]*x2.da(1,i); 
-        d(1,i) = x1.da(2,i)*x2.a[0] + x1.a[2]*x2.da(0,i) 
-               - x1.da(0,i)*x2.a[2] - x1.a[0]*x2.da(2,i); 
-        d(2,i) = x1.da(0,i)*x2.a[1] + x1.a[0]*x2.da(1,i) 
-               - x1.da(1,i)*x2.a[0] - x1.a[1]*x2.da(0,i); 
-    }
-
     return {
-      fwd(x1.m,x2.m),
-      fwd(x1.a,x2.a),
-      d,
-      x1.def_domain && x2.def_domain
-    };
+              { {    0.0,  x2[2], -x2[1] },
+	        { -x2[2],    0.0,  x2[0] },
+	        {  x2[1], -x2[0],    0.0 } },
+              { {    0.0, -x1[2],  x1[1] },
+	        {  x1[2],    0.0, -x1[0] },
+	        { -x1[1],  x1[0],    0.0 } }
+           };
   }
 
-  inline void CrossProdOp::bwd([[maybe_unused]] const IntervalVector& y, [[maybe_unused]] IntervalVector& x1, [[maybe_unused]] IntervalVector& x2)
+  inline void CrossProdOp::bwd(const IntervalVector& y, IntervalVector& x1, IntervalVector& x2)
   {
     assert_release(y.size() == 3 && x1.size() == 3 && x2.size() == 3);
-    // todo
+    // code from DetOp::bwd, applied three times
+    for (Index i=0;i<3;i++) 
+    {
+      Index a=(i+1)%3, b=(i+2)%3;
+      Interval z1 = x1[a]*x2[b], z2 = x2[a]*x1[b];
+      SubOp::bwd(y[i], z1, z2);
+      MulOp::bwd(z1, x1[a], x2[b]);
+      MulOp::bwd(z2, x2[a], x1[b]);
+      if (x1.is_empty() || x2.is_empty()) return;
+    }
   }
 }

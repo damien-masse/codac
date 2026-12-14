@@ -13,10 +13,11 @@
 #include "codac2_IntervalVector.h"
 #include "codac2_IntervalMatrix.h"
 #include "codac2_AnalyticType.h"
+#include "codac2_generic_op.h"
 
 namespace codac2
 {
-  struct TransposeOp
+  struct TransposeOp : public GenericFwdOp<TransposeOp>
   {
     template<typename X1>
     static std::string str(const X1& x1)
@@ -32,8 +33,9 @@ namespace codac2
     }
 
     static IntervalMatrix fwd(const IntervalMatrix& x1);
-    static MatrixType fwd_natural(const MatrixType& x1);
-    static MatrixType fwd_centered(const MatrixType& x1);
+    static bool defined(const IntervalMatrix& x1);
+    static IntervalMatrix fwd_Jacobian_with_args(
+	const std::tuple<const IntervalMatrix&> &da, const IntervalMatrix& x1);
     static void bwd(const IntervalMatrix& y, IntervalMatrix& x1);
   };
 
@@ -53,32 +55,23 @@ namespace codac2
       return x1.transpose();
     }
 
-    inline MatrixType TransposeOp::fwd_natural(const MatrixType& x1)
+    inline bool TransposeOp::defined([[maybe_unused]] const IntervalMatrix& x1)
     {
-      return {
-        fwd(x1.a),
-        x1.def_domain
-      };
+      return true;
     }
 
-    inline MatrixType TransposeOp::fwd_centered(const MatrixType& x1)
+    inline IntervalMatrix TransposeOp::fwd_Jacobian_with_args(
+          const std::tuple<const IntervalMatrix&> &da,
+ 	  const IntervalMatrix& x1)
     {
-      if(centered_form_not_available_for_args(x1))
-        return fwd_natural(x1);
-      
-      IntervalMatrix d(x1.da.rows(),x1.da.cols());
-      for (Index i=0; i<x1.a.rows(); i++)
-        for (Index j=0;j<x1.a.cols(); j++) {
+      const IntervalMatrix& dax = std::get<0>(da);
+      IntervalMatrix d(dax.rows(),dax.cols());
+      for (Index i=0; i<x1.rows(); i++)
+        for (Index j=0;j<x1.cols(); j++) {
             /* x2.a(j,i) = x1.a(i,j) */
-         d.row(j+i*x1.a.cols()) = x1.da.row(i+j*x1.a.rows());
+         d.row(j+i*x1.cols()) = dax.row(i+j*x1.rows());
       }
-
-      return {
-        fwd(x1.m),
-        fwd(x1.a),
-        d,
-        x1.def_domain
-      };
+      return d;
     }
 
     inline void TransposeOp::bwd(const IntervalMatrix& y, IntervalMatrix& x1)

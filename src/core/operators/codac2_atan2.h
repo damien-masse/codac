@@ -56,15 +56,13 @@ namespace codac2
 
   inline bool Atan2Op::defined(const Interval& x1, const Interval& x2) {
     return !(x1.contains(0.) && x2.lb()<=0.0); 
-	// def domain of the derivative of atan2, with the discontinuity
-        // at (x2<0) (problem with atan2 otherwise?)
+	// def domain of the derivative of atan2
   }
 
   inline IntervalMatrix Atan2Op::fwd_Jacobian_with_args(
           const std::tuple<const IntervalMatrix&,const IntervalMatrix&> &da,
                 const Interval& x1, const Interval& x2) {
       return (x2*std::get<0>(da) - x1*std::get<1>(da))/(sqr(x1)+sqr(x2));
-		
   }
 
   inline void Atan2Op::bwd(const Interval& y, Interval& x1, Interval& x2)
